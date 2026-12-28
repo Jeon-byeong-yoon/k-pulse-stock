@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K-Pulse | 국내 코스피·코스닥 Top 25 실시간</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard Variable', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    @keyframes flashUp {
+      0% { background-color: rgba(240, 68, 82, 0.22); }
+      100% { background-color: transparent; }
+    }
+    @keyframes flashDown {
+      0% { background-color: rgba(49, 130, 246, 0.22); }
+      100% { background-color: transparent; }
+    }
+    .flash-up { animation: flashUp 0.65s ease-out; }
+    .flash-down { animation: flashDown 0.65s ease-out; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #detailDrawer, #briefingModal { transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease; }
+    #backdrop { transition: opacity 0.22s ease; }
+  </style>
+</head>
+<body class="bg-[#F5F7FA] text-slate-900 dark:bg-[#0D1015] dark:text-slate-100 antialiased min-h-screen pb-24 md:pb-12">
+
+  <!-- Clean Sticky Header -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-[#0D1015]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-[#1E2430]">
+    <div class="max-w-[1200px] mx-auto px-4 sm:px-6">
+      <div class="h-16 flex items-center justify-between gap-4">
+        <!-- Brand + Live Status -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F04452] to-[#3182F6] flex items-center justify-center text-white font-extrabold text-sm shadow-sm">
+            KP
+          </div>
+          <div class="flex items-center gap-2.5">
+            <h1 class="font-extrabold text-lg tracking-tight">K-Pulse</h1>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              LIVE
+            </span>
+          </div>
+        </div>
+
+        <!-- Center: Compact Market Indices (Desktop) -->
+        <div class="hidden lg:flex items-center gap-5 text-sm tabular">
+          <div class="flex items-center gap-2">
+            <span class="text-slate-500 dark:text-slate-400 font-medium">코스피</span>
+            <span id="idxKospi" class="font-bold">2,648.72</span>
+            <span class="text-xs font-bold text-[#F04452] bg-[#F04452]/10 px-1.5 py-0.5 rounded">+1.18%</span>
+          </div>
+          <div class="w-px h-4 bg-slate-200 dark:bg-[#232A37]"></div>
+          <div class="flex items-center gap-2">
+            <span class="text-slate-500 dark:text-slate-400 font-medium">코스닥</span>
+            <span id="idxKosdaq" class="font-bold">768.45</span>
+            <span class="text-xs font-bold text-[#F04452] bg-[#F04452]/10 px-1.5 py-0.5 rounded">+0.84%</span>
+          </div>
+          <div class="w-px h-4 bg-slate-200 dark:bg-[#232A37]"></div>
+          <div class="flex items-center gap-2">
+            <span class="text-slate-500 dark:text-slate-400 font-medium">환율</span>
+            <span class="font-bold">1,382.4</span>
+            <span class="text-xs font-semibold text-[#3182F6]">-0.33%</span>
+          </div>
+        </div>
+
+        <!-- Right Controls -->
+        <div class="flex items-center gap-2">
+          <div class="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 tabular bg-slate-100 dark:bg-[#161B24] px-3 py-2 rounded-xl">
+            <span id="lastUpdated" class="font-semibold text-slate-700 dark:text-slate-200">15:10:00</span>
+            <span class="text-slate-400">· <span id="countdown">3</span>초</span>
+          </div>
+          <button onclick="toggleAutoRefresh()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#161B24] dark:hover:bg-[#1F2633] transition" title="자동 갱신 일시정지/재개">
+            <span id="autoBtnIcon">⏸</span>
+          </button>
+          <button onclick="manualRefresh()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#161B24] dark:hover:bg-[#1F2633] transition" title="지금 새로고침">
+            ↻
+          </button>
+          <button id="themeBtn" onclick="toggleTheme()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#161B24] dark:hover:bg-[#1F2633] transition" title="다크/라이트 모드">
+            ☀️
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile/Tablet Compact Index Strip -->
+      <div class="lg:hidden pb-2.5 flex items-center gap-4 overflow-x-auto no-scrollbar text-xs tabular">
+        <span class="shrink-0"><span class="text-slate-400 mr-1">코스피</span><b class="mr-1">2,648.72</b><b class="text-[#F04452]">+1.18%</b></span>
+        <span class="shrink-0"><span class="text-slate-400 mr-1">코스닥</span><b class="mr-1">768.45</b><b class="text-[#F04452]">+0.84%</b></span>
+        <span class="shrink-0"><span class="text-slate-400 mr-1">환율</span><b class="mr-1">1,382.4</b><b class="text-[#3182F6]">-0.33%</b></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container (Centered, Clean Max-Width for High Readability) -->
+  <main class="max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 space-y-5">
+
+    <!-- COMPACT CLICKABLE BANNERS (US Recap & Weekly Issues — Expand into Dedicated Modal) -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <!-- Banner 1: Yesterday US Market -->
+      <button onclick="openBriefingModal('us')" class="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-3 transition shadow-sm">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-base leading-none">🇺🇸</span>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">전날 미국 증시 현황 · 요약</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#F04452]/12 text-[#F04452]">반도체 강세</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular text-slate-600 dark:text-slate-300">
+            <span>S&amp;P500 <b class="text-[#F04452]">+0.92%</b></span>
+            <span>나스닥 <b class="text-[#F04452]">+1.46%</b></span>
+            <span>SOX <b class="text-[#F04452]">+2.84%</b></span>
+          </div>
+        </div>
+        <div class="shrink-0 flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition">
+          <span class="hidden sm:inline">브리핑 보기</span>
+          <span class="text-base">›</span>
+        </div>
+      </button>
+
+      <!-- Banner 2: Weekly Special Issues & Calendar -->
+      <button onclick="openBriefingModal('weekly')" class="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-3 transition shadow-sm">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-base leading-none">📅</span>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">이번주 주요 이슈 &amp; 일정</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">일정 5 · 이슈 4</span>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300 truncate">
+            <b class="text-slate-800 dark:text-slate-100">오늘</b> 국내 배당락일 · <b class="text-slate-800 dark:text-slate-100">D-1</b> 美 소비자신뢰지수 · AI 반도체 수급 주목
+          </p>
+        </div>
+        <div class="shrink-0 flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition">
+          <span class="hidden sm:inline">전체 보기</span>
+          <span class="text-base">›</span>
+        </div>
+      </button>
+    </section>
+
+    <!-- MAIN FOCUS: KOSPI / KOSDAQ TOP 25 REAL-TIME BOARD -->
+    <section class="bg-white dark:bg-[#151A23] rounded-2xl border border-slate-200/90 dark:border-[#232A37] shadow-sm overflow-hidden">
+
+      <!-- Board Controls Header -->
+      <div class="p-4 sm:p-6 border-b border-slate-200/80 dark:border-[#232A37] space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <!-- Market Switcher -->
+          <div class="flex items-center gap-2">
+            <button id="tabKospi" onclick="switchMarket('KOSPI')" class="px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-900 text-white dark:bg-white dark:text-slate-900 transition">
+              코스피 Top 25
+            </button>
+            <button id="tabKosdaq" onclick="switchMarket('KOSDAQ')" class="px-4 py-2.5 rounded-xl text-sm sm:text-base font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#1D2330] hover:bg-slate-200 dark:hover:bg-[#252D3D] transition">
+              코스닥 Top 25
+            </button>
+            <button id="tabWatchlist" onclick="switchMarket('WATCHLIST')" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#1D2330] hover:bg-slate-200 dark:hover:bg-[#252D3D] transition flex items-center gap-1.5">
+              <span>★</span>
+              <span class="hidden sm:inline">관심</span>
+              <span id="watchlistCount" class="text-xs px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400">3</span>
+            </button>
+          </div>
+
+          <!-- Search -->
+          <div class="relative w-full sm:w-64">
+            <input id="searchInput" type="text" oninput="renderTable()" placeholder="종목명, 코드, 테마 검색..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-[#0E1218] border border-transparent focus:border-slate-400 dark:focus:border-slate-500 outline-none transition" />
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-base">⌕</span>
+          </div>
+        </div>
+
+        <!-- Sort Chips + Subtle Hint -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <button data-sort="tradingValue" onclick="setSort('tradingValue')" class="sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition">거래대금 상위</button>
+            <button data-sort="marketCap" onclick="setSort('marketCap')" class="sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition">시가총액 상위</button>
+            <button data-sort="changeUp" onclick="setSort('changeUp')" class="sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition">상승률 상위</button>
+            <button data-sort="changeDown" onclick="setSort('changeDown')" class="sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition">하락률 상위</button>
+            <button data-sort="volume" onclick="setSort('volume')" class="sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition">거래량 상위</button>
+          </div>
+          <span class="hidden lg:inline text-xs text-slate-400 shrink-0">종목을 클릭하면 차트·현황·최신 이슈가 열립니다</span>
+        </div>
+      </div>
+
+      <!-- Spacious, High-Readability Stock Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="text-xs font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-[#232A37] bg-slate-50/80 dark:bg-[#11151C]">
+              <th class="py-3.5 pl-5 pr-2 w-14 text-center">순위</th>
+              <th class="py-3.5 px-3">종목명</th>
+              <th class="py-3.5 px-4 text-right">현재가</th>
+              <th class="py-3.5 px-4 text-right">등락률</th>
+              <th class="py-3.5 px-4 text-right hidden sm:table-cell">거래대금</th>
+              <th class="py-3.5 px-4 text-right hidden xl:table-cell">시가총액</th>
+              <th class="py-3.5 px-4 text-center hidden md:table-cell w-32">당일 추이</th>
+              <th class="py-3.5 pl-2 pr-5 text-right w-20"></th>
+            </tr>
+          </thead>
+          <tbody id="stockTableBody" class="divide-y divide-slate-100 dark:divide-[#1F2532] tabular">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom App Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#131720]/95 backdrop-blur-md border-t border-slate-200 dark:border-[#232A37] px-2 py-2 flex items-center justify-around text-xs">
+    <button onclick="closeAllOverlays(); switchMarket('KOSPI')" class="flex flex-col items-center gap-0.5 text-slate-900 dark:text-white font-bold px-3">
+      <span class="text-lg">📊</span>
+      <span>Top 25</span>
+    </button>
+    <button onclick="openBriefingModal('us')" class="flex flex-col items-center gap-0.5 text-slate-500 dark:text-slate-400 font-medium px-3">
+      <span class="text-lg">🇺🇸</span>
+      <span>미국 증시</span>
+    </button>
+    <button onclick="openBriefingModal('weekly')" class="flex flex-col items-center gap-0.5 text-slate-500 dark:text-slate-400 font-medium px-3">
+      <span class="text-lg">📅</span>
+      <span>주간 이슈</span>
+    </button>
+    <button onclick="closeAllOverlays(); switchMarket('WATCHLIST')" class="flex flex-col items-center gap-0.5 text-slate-500 dark:text-slate-400 font-medium px-3">
+      <span class="text-lg">★</span>
+      <span>관심</span>
+    </button>
+  </nav>
+
+  <!-- Shared Backdrop -->
+  <div id="backdrop" onclick="closeAllOverlays()" class="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px] opacity-0 pointer-events-none"></div>
+
+  <!-- DEDICATED BRIEFING MODAL (US Market Recap & Weekly Issues — Opened from Top Banners) -->
+  <div id="briefingModal" class="fixed inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 top-1/2 -translate-y-1/2 z-50 w-auto sm:w-[760px] max-h-[86vh] bg-white dark:bg-[#141821] rounded-3xl border border-slate-200 dark:border-[#262E3D] shadow-2xl flex flex-col opacity-0 pointer-events-none scale-95">
+    <!-- Modal Header with Tab Switch -->
+    <div class="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-[#232A37] flex items-center justify-between gap-3 shrink-0">
+      <div class="inline-flex rounded-xl bg-slate-100 dark:bg-[#1D2330] p-1">
+        <button id="modalTabUs" onclick="switchBriefingModalTab('us')" class="px-4 py-2 rounded-lg text-sm font-bold bg-white dark:bg-[#2A3242] text-slate-900 dark:text-white shadow-sm transition">
+          🇺🇸 전날 미국 증시
+        </button>
+        <button id="modalTabWeekly" onclick="switchBriefingModalTab('weekly')" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+          📅 이번주 주요 이슈 · 일정
+        </button>
+      </div>
+      <button onclick="closeAllOverlays()" class="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-[#1E2431] dark:hover:bg-[#2A3242] text-slate-600 dark:text-slate-300 font-bold transition">
+        ✕
+      </button>
+    </div>
+
+    <!-- Modal Content -->
+    <div class="flex-1 overflow-y-auto p-5 sm:p-6">
+
+      <!-- PANEL A: US MARKET RECAP -->
+      <div id="modalPanelUs" class="space-y-5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold">전날 미국 증시 마감 현황</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">2026.12.27 미국장 마감 기준 · 무료 지표 및 뉴스 큐레이션 요약</p>
+          </div>
+          <span class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">반도체 · AI 강세</span>
+        </div>
+
+        <!-- 4 Index Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular">
+          <div class="rounded-2xl p-4 bg-slate-50 dark:bg-[#1B202B] border border-slate-200/70 dark:border-[#262E3D]">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">S&amp;P 500</div>
+            <div class="text-lg font-extrabold mt-1">6,042.18</div>
+            <div class="text-sm font-bold text-[#F04452] mt-0.5">▲ +0.92%</div>
+          </div>
+          <div class="rounded-2xl p-4 bg-slate-50 dark:bg-[#1B202B] border border-slate-200/70 dark:border-[#262E3D]">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">NASDAQ</div>
+            <div class="text-lg font-extrabold mt-1">19,984.50</div>
+            <div class="text-sm font-bold text-[#F04452] mt-0.5">▲ +1.46%</div>
+          </div>
+          <div class="rounded-2xl p-4 bg-slate-50 dark:bg-[#1B202B] border border-slate-200/70 dark:border-[#262E3D]">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">DOW JONES</div>
+            <div class="text-lg font-extrabold mt-1">43,290.12</div>
+            <div class="text-sm font-bold text-[#F04452] mt-0.5">▲ +0.38%</div>
+          </div>
+          <div class="rounded-2xl p-4 bg-[#F04452]/8 border border-[#F04452]/30">
+            <div class="text-xs text-[#F04452] font-bold">필라델피아 반도체</div>
+            <div class="text-lg font-extrabold mt-1">5,214.80</div>
+            <div class="text-sm font-bold text-[#F04452] mt-0.5">▲ +2.84%</div>
+          </div>
+        </div>
+
+        <!-- Macro & Big Tech -->
+        <div class="flex flex-wrap gap-2 text-xs tabular">
+          <span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1B202B] text-slate-700 dark:text-slate-200">미 10년물 국채 <b class="text-[#3182F6]">4.31% (-5bp)</b></span>
+          <span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1B202B] text-slate-700 dark:text-slate-200">VIX 공포지수 <b class="text-[#3182F6]">13.8 (-6.1%)</b></span>
+          <span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1B202B] text-slate-700 dark:text-slate-200">WTI 유가 <b class="text-[#F04452]">$70.4 (+0.6%)</b></span>
+          <span class="px-3 py-1.5 rounded-xl bg-[#F04452]/10 text-[#F04452] font-semibold">NVDA +3.6%</span>
+          <span class="px-3 py-1.5 rounded-xl bg-[#F04452]/10 text-[#F04452] font-semibold">TSLA +2.4%</span>
+          <span class="px-3 py-1.5 rounded-xl bg-[#F04452]/10 text-[#F04452] font-semibold">AAPL +1.1%</span>
+          <span class="px-3 py-1.5 rounded-xl bg-[#3182F6]/10 text-[#3182F6] font-semibold">MSFT -0.2%</span>
+        </div>
+
+        <!-- 3-Line Briefing Summary -->
+        <div class="rounded-2xl bg-slate-50 dark:bg-[#10131A] border border-slate-200/80 dark:border-[#232A37] p-5 space-y-3">
+          <div class="text-sm font-bold">전날 미국장 핵심 이슈 요약</div>
+          <ul class="space-y-2.5 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+            <li class="flex items-start gap-2.5">
+              <span class="text-[#F04452] font-bold">1.</span>
+              <span><b>AI 반도체 랠리 재개:</b> 엔비디아(+3.6%)와 브로드컴(+4.1%) 강세로 필라델피아 반도체 지수가 +2.84% 급등 마감했습니다.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="text-[#3182F6] font-bold">2.</span>
+              <span><b>국채금리 안정화:</b> 주간 실업수당 청구가 예상치를 소폭 상회하며 미 10년물 금리가 4.31%로 진정, 성장주 전반에 우호적 환경이 형성됐습니다.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="text-emerald-500 font-bold">3.</span>
+              <span><b>국내 증시 영향 포인트:</b> HBM·반도체 장비·AI 전력기기 중심으로 외국인 매수세 유입 가능성 →
+                <button onclick="jumpToStock('000660')" class="ml-1 px-2 py-0.5 rounded-md bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 font-bold hover:bg-indigo-500/20">SK하이닉스</button>
+                <button onclick="jumpToStock('005930')" class="px-2 py-0.5 rounded-md bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 font-bold hover:bg-indigo-500/20">삼성전자</button>
+                <button onclick="jumpToStock('042700')" class="px-2 py-0.5 rounded-md bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 font-bold hover:bg-indigo-500/20">한미반도체</button>
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Curated US Headlines -->
+        <div class="space-y-2">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">주요 미국 증시 헤드라인</div>
+          <a href="#us1" onclick="event.preventDefault(); showToast('실제 구현 시 원문 기사가 새 탭에서 열립니다.')" class="block p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B202B] hover:bg-slate-100 dark:hover:bg-[#232A38] transition">
+            <div class="text-sm font-semibold text-slate-900 dark:text-white">"차세대 AI 서버 수요 견조"…월가 주요 반도체 목표주가 상향</div>
+            <div class="text-xs text-slate-400 mt-1">Reuters · 6시간 전</div>
+          </a>
+          <a href="#us2" onclick="event.preventDefault(); showToast('실제 구현 시 원문 기사가 새 탭에서 열립니다.')" class="block p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B202B] hover:bg-slate-100 dark:hover:bg-[#232A38] transition">
+            <div class="text-sm font-semibold text-slate-900 dark:text-white">연말 산타랠리 기대감 속 미 국채금리 진정…나스닥 1.4% 상승 마감</div>
+            <div class="text-xs text-slate-400 mt-1">CNBC · 7시간 전</div>
+          </a>
+        </div>
+      </div>
+
+      <!-- PANEL B: WEEKLY ISSUES & CALENDAR -->
+      <div id="modalPanelWeekly" class="hidden space-y-6">
+        <!-- Sub-section 1: Weekly Calendar -->
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-extrabold">이번주 주요 증시 캘린더</h2>
+            <span class="text-xs text-slate-400">한국 시간(KST) 기준</span>
+          </div>
+          <div id="weeklyCalendarList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Sub-section 2: Weekly Hot Issues -->
+        <div>
+          <h2 class="text-base font-extrabold mb-3">이번주 핵심 테마 · 핫이슈</h2>
+          <div id="weeklyHotIssuesList" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER STOCK DETAIL DRAWER (Click any stock row) -->
+  <aside id="detailDrawer" class="fixed top-0 right-0 bottom-0 z-50 w-full sm:w-[500px] lg:w-[540px] bg-white dark:bg-[#141821] border-l border-slate-200 dark:border-[#232A37] shadow-2xl translate-x-full flex flex-col">
+    <!-- Drawer Header -->
+    <div class="p-5 sm:p-6 border-b border-slate-200 dark:border-[#232A37] flex items-start justify-between gap-3 shrink-0">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="dMarket" class="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-[#222938] text-slate-600 dark:text-slate-300">KOSPI</span>
+          <span id="dCode" class="text-xs text-slate-400 tabular">005930</span>
+          <span id="dTheme" class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 font-semibold">반도체</span>
+        </div>
+        <div class="flex items-center gap-2.5 mt-1.5">
+          <h3 id="dName" class="text-2xl font-extrabold tracking-tight">삼성전자</h3>
+          <button id="dWatchBtn" onclick="toggleCurrentWatchlist()" class="text-xl leading-none text-slate-400 hover:text-amber-400 transition">☆</button>
+        </div>
+        <div class="flex items-baseline gap-3 mt-2 tabular">
+          <span id="dPrice" class="text-2xl font-extrabold">59,800원</span>
+          <span id="dChange" class="text-base font-bold text-[#F04452]">▲ 1,400 (+2.40%)</span>
+        </div>
+      </div>
+      <button onclick="closeAllOverlays()" class="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-[#1E2431] dark:hover:bg-[#2A3242] text-slate-600 dark:text-slate-300 font-bold transition">
+        ✕
+      </button>
+    </div>
+
+    <!-- Drawer Content Tabs (Clean separation for readability) -->
+    <div class="px-5 sm:px-6 pt-3 border-b border-slate-200 dark:border-[#232A37] flex gap-5 text-sm shrink-0">
+      <button id="dTabOverview" onclick="switchDrawerTab('overview')" class="pb-3 font-bold border-b-2 border-slate-900 dark:border-white text-slate-900 dark:text-white transition">현황 · 차트 · 수급</button>
+      <button id="dTabNews" onclick="switchDrawerTab('news')" class="pb-3 font-semibold border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">종목 이슈 · 최신 뉴스</button>
+    </div>
+
+    <!-- Drawer Body -->
+    <div class="flex-1 overflow-y-auto p-5 sm:p-6">
+
+      <!-- Tab 1: Overview, Chart, Investor Flow -->
+      <div id="dPanelOverview" class="space-y-5">
+        <!-- Quick Today Issue Callout right at top -->
+        <div class="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
+          <div class="text-xs font-bold text-indigo-600 dark:text-indigo-400 mb-1">핵심 이슈 한눈에</div>
+          <p id="dIssueSummary" class="text-sm text-slate-800 dark:text-slate-100 leading-relaxed"></p>
+        </div>
+
+        <!-- Chart -->
+        <div class="rounded-2xl bg-slate-50 dark:bg-[#0E1218] border border-slate-200/80 dark:border-[#232A37] p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-sm font-bold">주가 차트</span>
+            <div class="inline-flex rounded-lg bg-slate-200/70 dark:bg-[#1B202C] p-0.5 text-xs">
+              <button onclick="switchChartRange('1D')" data-range="1D" class="chart-range-btn px-2.5 py-1 rounded-md font-bold bg-white dark:bg-[#2A3242] text-slate-900 dark:text-white">당일</button>
+              <button onclick="switchChartRange('1M')" data-range="1M" class="chart-range-btn px-2.5 py-1 rounded-md font-medium text-slate-500">1개월</button>
+              <button onclick="switchChartRange('3M')" data-range="3M" class="chart-range-btn px-2.5 py-1 rounded-md font-medium text-slate-500">3개월</button>
+            </div>
+          </div>
+          <div id="drawerChartContainer" class="h-44 w-full"></div>
+        </div>
+
+        <!-- Status Grid -->
+        <div>
+          <h4 class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">시세 현황</h4>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular text-sm">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">시가</div>
+              <div id="dOpen" class="font-bold mt-0.5">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">고가</div>
+              <div id="dHigh" class="font-bold mt-0.5 text-[#F04452]">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">저가</div>
+              <div id="dLow" class="font-bold mt-0.5 text-[#3182F6]">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">거래대금</div>
+              <div id="dVal" class="font-bold mt-0.5">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">시가총액</div>
+              <div id="dCap" class="font-bold mt-0.5">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">거래량</div>
+              <div id="dVol" class="font-bold mt-0.5">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">PER</div>
+              <div id="dPer" class="font-bold mt-0.5">-</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+              <div class="text-xs text-slate-400">PBR</div>
+              <div id="dPbr" class="font-bold mt-0.5">-</div>
+            </div>
+          </div>
+
+          <!-- 52-Week Range -->
+          <div class="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B202B]">
+            <div class="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-2 tabular">
+              <span>52주 최저 <b id="d52Low" class="text-slate-800 dark:text-slate-100">-</b></span>
+              <span>52주 최고 <b id="d52High" class="text-slate-800 dark:text-slate-100">-</b></span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-200 dark:bg-[#2A3242] overflow-hidden">
+              <div id="d52Bar" class="h-full rounded-full bg-gradient-to-r from-[#3182F6] to-[#F04452]" style="width: 50%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Investor Flow -->
+        <div>
+          <h4 class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">당일 투자자 수급</h4>
+          <div class="grid grid-cols-3 gap-2.5 tabular">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B202B] text-center">
+              <div class="text-xs text-slate-400">외국인</div>
+              <div id="dForeign" class="font-bold text-base mt-1">-</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B202B] text-center">
+              <div class="text-xs text-slate-400">기관</div>
+              <div id="dInst" class="font-bold text-base mt-1">-</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#1B202B] text-center">
+              <div class="text-xs text-slate-400">개인</div>
+              <div id="dRetail" class="font-bold text-base mt-1">-</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Stock Issues & News -->
+      <div id="dPanelNews" class="hidden space-y-4">
+        <div class="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
+          <div class="text-xs font-bold text-indigo-600 dark:text-indigo-400 mb-1">오늘의 주목 이슈 요약</div>
+          <p id="dIssueSummary2" class="text-sm text-slate-800 dark:text-slate-100 leading-relaxed"></p>
+        </div>
+        <div id="dNewsList" class="space-y-2.5"></div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+    알림
+  </div>
+
+  <script>
+    // ====== 1. MOCK DATA (KOSPI 25 + KOSDAQ 25) ======
+    const kospiSeeds = [
+      ['005930', '삼성전자', '반도체', 59800, 2.40, 14200, 3570000, 12.4, 1.12, '미국 필라델피아 반도체 지수 급등 및 HBM3E 납품 기대감에 외국인 순매수 집중'],
+      ['000660', 'SK하이닉스', 'HBM·반도체', 194500, 4.18, 12850, 1416000, 10.8, 2.05, '엔비디아 +3.6% 급등 연동, 차세대 HBM4 공급 선도 전망에 거래대금 급증'],
+      ['373220', 'LG에너지솔루션', '2차전지', 382500, -1.16, 4820, 895000, 45.2, 4.10, '북미 전기차 보조금 정책 변수 경계감 속 단기 차익실현 출회'],
+      ['042700', '한미반도체', '반도체장비', 108400, 5.65, 4510, 105200, 34.6, 12.8, 'TC본더 추가 수주 모멘텀 및 미국 AI 반도체 강세 수혜'],
+      ['005380', '현대차', '자동차', 228000, 1.56, 3980, 477000, 5.1, 0.58, '하이브리드 판매 호조 및 밸류업 자사주 매입 기대감 지속'],
+      ['035420', 'NAVER', 'AI·플랫폼', 206500, 2.99, 3720, 327000, 19.8, 1.32, 'AI 검색 서비스 개편 및 커머스 수수료 개선 전망에 기관 매수세'],
+      ['012450', '한화에어로스페이스', '방산', 368500, 3.22, 3640, 168000, 24.5, 4.45, '유럽·중동 자주포 및 방공시스템 추가 수출 협의 소식 부각'],
+      ['000270', '기아', '자동차', 102400, 1.19, 3210, 407000, 4.3, 0.76, '고수익 SUV·RV 비중 확대 및 연말 배당 매력 부각'],
+      ['105560', 'KB금융', '금융·밸류업', 89600, 0.79, 2940, 352000, 6.9, 0.59, '주주환원율 확대 기조 유지, 안정적 기관 수급 유입'],
+      ['068270', '셀트리온', '바이오', 192300, -0.62, 2810, 417000, 38.4, 2.21, '짐펜트라 미국 처방 확대 추이 확인 과정 속 숨 고르기'],
+      ['267260', 'HD현대일렉트릭', '전력기기', 394000, 4.51, 2760, 142000, 26.2, 9.85, '미국 AI 데이터센터 전력망 교체 사이클 장기화 리포트에 강세'],
+      ['207940', '삼성바이오로직스', '바이오', 964000, 0.52, 2540, 686000, 58.1, 6.42, '글로벌 대형 제약사 위탁생산(CMO) 수주 잔고 확대 유지'],
+      ['035720', '카카오', '플랫폼', 43250, 1.88, 2490, 192000, 41.2, 1.75, '비핵심 계열사 정리 및 신규 AI 에이전트 출시 기대감 반영'],
+      ['005490', 'POSCO홀딩스', '철강·소재', 291500, -1.52, 2380, 241000, 16.5, 0.42, '리튬 가격 약세 및 중국 철강 수요 회복 지연 우려'],
+      ['329180', 'HD현대중공업', '조선', 254000, 2.63, 2290, 225000, 31.4, 3.92, '친환경 LNG선 및 함정 MRO 수주 기대감 지속'],
+      ['009540', 'HD한국조선해양', '조선', 212500, 2.16, 2140, 150400, 19.2, 1.48, '자회사 수익성 개선 및 선가 강세 지속'],
+      ['010130', '고려아연', '비철금속', 982000, -2.39, 2080, 203000, 33.0, 2.15, '경영권 이슈 변동성 축소 속 단기 차익 매물'],
+      ['055550', '신한지주', '금융', 52400, 0.58, 1960, 265000, 5.8, 0.48, '분기 배당 및 자사주 소각 정책 안정성 평가'],
+      ['034020', '두산에너빌리티', '원전·에너지', 21450, 3.87, 1910, 137400, 29.5, 1.88, '글로벌 SMR(소형모듈원전) 수주 파이프라인 확대 부각'],
+      ['006400', '삼성SDI', '2차전지', 274000, -0.90, 1840, 188400, 18.7, 0.94, '전고체 배터리 로드맵 유지되나 유럽 수요 둔화 영향'],
+      ['028260', '삼성물산', '지주·건설', 124500, 0.40, 1720, 221000, 9.8, 0.62, '바이오 지분 가치 및 해외 플랜트 수주 안정세'],
+      ['066570', 'LG전자', '가전·전장', 91800, 1.21, 1650, 150200, 11.4, 0.77, 'AI 데이터센터 냉각(HVAC) 사업 성장 기대감'],
+      ['010140', '삼성중공업', '조선', 11850, 1.72, 1580, 104300, 27.1, 2.84, 'FLNG 수주 확대에 따른 실적 턴어라운드 가속'],
+      ['032830', '삼성생명', '보험', 101200, -0.39, 1490, 202400, 9.2, 0.51, '금리 하락 영향으로 보험주 전반 약보합 흐름'],
+      ['003670', '포스코퓨처엠', '2차전지', 169200, -2.14, 1420, 131100, 62.4, 2.81, '양극재 판가 하락 우려로 외국인 매도세 출회']
+    ];
+
+    const kosdaqSeeds = [
+      ['196170', '알테오젠', '바이오', 348500, 4.97, 8920, 185800, 112.0, 42.5, '피하주사(SC) 제형 플랫폼 추가 기술이전 기대감에 코스닥 거래대금 1위'],
+      ['247540', '에코프로비엠', '2차전지', 132400, -1.85, 4120, 129500, 54.0, 8.92, '북미 배터리 수요 둔화 우려 속 기관 중심 매도'],
+      ['028300', 'HLB', '바이오', 76800, 2.13, 3840, 100500, 0, 14.2, '간암 신약 FDA 재심사 일정 앞두고 기대감 유입'],
+      ['141080', '리가켐바이오', 'ADC·바이오', 118600, 3.58, 3490, 43400, 0, 9.65, 'ADC 항암제 파이프라인 임상 진전 및 글로벌 빅파마 관심 부각'],
+      ['086520', '에코프로', '2차전지', 68400, -1.44, 3120, 91000, 0, 5.40, '자회사 실적 눈높이 조정에 따른 약세 흐름'],
+      ['058470', '리노공업', '반도체', 208500, 4.25, 2890, 31800, 25.4, 5.12, '온디바이스 AI 칩 테스트 소켓 수요 증가 기대감'],
+      ['403870', 'HPSP', '반도체장비', 35450, 5.19, 2740, 29400, 31.2, 10.4, '고압 수소 어닐링 장비 글로벌 파운드리 공급 확대 전망'],
+      ['000250', '삼천당제약', '바이오', 162400, 2.78, 2580, 38100, 0, 19.3, '경구용 비만치료제 및 아일리아 바이오시밀러 수출 기대'],
+      ['277810', '레인보우로보틱스', '로봇·AI', 176800, 6.12, 2490, 34300, 0, 26.8, '협동로봇·휴머노이드 글로벌 시장 확대 전망에 로봇 테마 강세'],
+      ['214150', '클래시스', '미용의료', 54800, 1.48, 2180, 35600, 28.4, 11.2, '브라질·미국 등 해외 소모품 매출 고성장 지속'],
+      ['035900', 'JYP Ent.', '엔터', 71200, 2.45, 2040, 25300, 22.1, 5.80, '주요 아티스트 월드투어 및 신규 IP 흥행 기대'],
+      ['041510', '에스엠', '엔터', 84600, 1.93, 1920, 20100, 20.5, 2.45, '음반·공연 매출 회복 및 중국 한한령 완화 기대감'],
+      ['293490', '카카오게임즈', '게임', 17450, -0.85, 1760, 14400, 35.2, 1.18, '신작 출시 공백기 속 관망세 지속'],
+      ['263750', '펄어비스', '게임', 32800, 3.14, 1690, 21100, 0, 3.15, '차기작 글로벌 마케팅 본격화 소식에 반등'],
+      ['039030', '이오테크닉스', '반도체장비', 168900, 3.81, 1620, 20800, 42.1, 4.10, 'HBM 레이저 어닐링·그루빙 장비 채택 확대 기대'],
+      ['145020', '휴젤', '미용의료', 281000, 1.08, 1540, 34800, 24.8, 3.74, '미국 보툴리눔 톡신 출시 순항 및 실적 성장'],
+      ['067160', 'SOOP', '플랫폼', 104500, 0.97, 1480, 12000, 11.6, 2.95, '글로벌 스트리밍 플랫폼 확장 및 광고 매출 견조'],
+      ['095340', 'ISC', '반도체', 62300, 4.36, 1410, 13200, 28.9, 2.41, 'AI 가속기 테스트 소켓 매출 비중 확대'],
+      ['240810', '원익IPS', '반도체장비', 26800, 2.88, 1360, 13150, 26.4, 1.45, '메모리 투자 재개 수혜 기대감'],
+      ['078600', '대주전자재료', '2차전지', 96400, -2.03, 1290, 14900, 48.2, 7.60, '실리콘 음극재 성장성 유효하나 업황 약세 동조'],
+      ['036930', '주성엔지니어링', '반도체장비', 31200, 3.65, 1240, 14700, 18.2, 2.88, '차세대 ALD 증착장비 해외 고객사 다변화 기대'],
+      ['257720', '실리콘투', 'K-뷰티', 34100, 2.56, 1190, 20800, 17.5, 12.1, '미국·유럽 K-뷰티 역직구 물량 증가 지속'],
+      ['068760', '셀트리온제약', '바이오', 62100, -0.48, 1120, 26100, 52.0, 5.10, '국내 케미컬·바이오시밀러 안정적 매출 유지'],
+      ['214450', '파마리서치', '미용의료', 224500, 2.28, 1080, 23300, 23.4, 4.92, '리쥬란 내수·수출 동반 호조세'],
+      ['091990', '에이비엘바이오', '바이오', 33900, 4.63, 1040, 16400, 0, 8.35, '이중항체 플랫폼 글로벌 임상 데이터 발표 기대']
+    ];
+
+    function generateSparkline(start, end, points) {
+      const arr = [start];
+      for (let i = 1; i < points - 1; i++) {
+        const t = i / (points - 1);
+        const base = start + (end - start) * t;
+        const jitter = base * (Math.sin(i * 1.7 + start) * 0.008);
+        arr.push(Math.round(base + jitter));
+      }
+      arr.push(end);
+      return arr;
+    }
+
+    function buildStockList(seeds, market) {
+      return seeds.map((s, idx) => {
+        const [code, name, theme, price, changeRate, tradingValue, marketCap, per, pbr, issueSummary] = s;
+        const prevClose = Math.round(price / (1 + changeRate / 100));
+        const changeAmt = price - prevClose;
+        const volume = Math.round((tradingValue * 100000000) / price);
+        const low52 = Math.round(price * (0.68 + (idx % 5) * 0.04));
+        const high52 = Math.round(price * (1.18 + (idx % 4) * 0.09));
+        const foreignFlow = Math.round((changeRate >= 0 ? 1 : -1) * (200 + (25 - idx) * 55));
+        const instFlow = Math.round((changeRate >= -0.5 ? 1 : -1) * (100 + (25 - idx) * 28));
+        return {
+          market, code, name, theme, price, prevClose, changeAmt, changeRate,
+          tradingValue, marketCap, volume,
+          open: Math.round(prevClose * (1 + (changeRate * 0.3) / 100)),
+          high: Math.round(Math.max(price, prevClose) * 1.014),
+          low: Math.round(Math.min(price, prevClose) * 0.988),
+          low52, high52, per, pbr,
+          foreignFlow, instFlow, retailFlow: -(foreignFlow + instFlow),
+          spark: generateSparkline(prevClose, price, 16),
+          rankDelta: idx % 5 === 0 ? 2 : idx % 4 === 0 ? -1 : idx === 3 ? 99 : 0,
+          issueSummary,
+          news: [
+            { title: `${name}, ${theme} 업황 개선 기대감에 장중 관심 집중`, source: '한국경제', time: '14분 전', tag: '특징주' },
+            { title: `[증권가 리포트] ${name} 목표가 유지…"실적 모멘텀 점진적 회복"`, source: '매일경제', time: '1시간 전', tag: '리포트' },
+            { title: `외국인·기관 수급 점검: ${name} 중심 ${theme} 섹터 자금 흐름`, source: '이데일리', time: '3시간 전', tag: '수급' }
+          ],
+          lastFlash: null
+        };
+      });
+    }
+
+    const weeklyCalendar = [
+      { day: '월 12/28', time: '09:00', flag: '🇰🇷', title: '국내 증시 배당락일 (고배당주 변동성 유의)', impact: '중요', status: '오늘', consensus: '-', actual: '진행중', codes: ['105560', '000270'] },
+      { day: '화 12/29', time: '22:30', flag: '🇺🇸', title: '미국 12월 소비자신뢰지수 발표', impact: '높음', status: 'D-1', consensus: '113.0', actual: '발표예정', codes: ['005930', '000660'] },
+      { day: '수 12/30', time: '15:30', flag: '🇰🇷', title: '2026년 국내 증시 폐장일 (연말 수급 마감)', impact: '높음', status: 'D-2', consensus: '-', actual: '예정', codes: ['005930', '196170'] },
+      { day: '목 12/31', time: '22:30', flag: '🇺🇸', title: '미국 주간 신규 실업수당 청구건수', impact: '높음', status: 'D-3', consensus: '222K', actual: '발표예정', codes: ['042700', '267260'] },
+      { day: '금 01/02', time: '09:00', flag: '🇰🇷', title: '한국 12월 수출입 동향 (반도체 수출 주목)', impact: '높음', status: 'D-5', consensus: '+5.8%', actual: '발표예정', codes: ['000660', '005930', '005380'] }
+    ];
+
+    const weeklyIssues = [
+      { tag: '반도체', title: '美 필라델피아 반도체 +2.84% 급등…연말 국내 HBM·장비주 동반 강세', summary: '엔비디아·브로드컴 강세와 차세대 AI 서버 투자 유지 전망에 외국인 매수세 유입.', time: '32분 전', codes: ['000660', '005930', '042700'] },
+      { tag: '배당·수급', title: '연말 배당락일 소화 후 코스닥 성장주 중심 1월 효과 기대감', summary: '과거 연말 수급 패턴상 바이오·로봇 등 코스닥 대형주 반등 가능성 주목.', time: '1시간 전', codes: ['196170', '277810', '141080'] },
+      { tag: '전력·원전', title: 'AI 데이터센터 전력 부족 재부각…변압기·SMR 관련주 강세', summary: '북미 노후 전력망 교체와 빅테크 원전 PPA 계약 확대 소식이 맞물림.', time: '2시간 전', codes: ['267260', '034020'] },
+      { tag: '환율·매크로', title: '원/달러 환율 1,380원대 안정화…외국인 코스피 순매수 전환', summary: '미 10년물 국채금리 진정과 함께 국내 대형주 수급 환경 개선 신호.', time: '3시간 전', codes: ['005380', '035420'] }
+    ];
+
+    // ====== 2. STATE ======
+    let stocks = [...buildStockList(kospiSeeds, 'KOSPI'), ...buildStockList(kosdaqSeeds, 'KOSDAQ')];
+    let currentMarket = 'KOSPI';
+    let currentSort = 'tradingValue';
+    let watchlist = new Set(['005930', '000660', '196170']);
+    let selectedStockCode = null;
+    let currentChartRange = '1D';
+    let autoRefresh = true;
+    let countdownSec = 3;
+    let kospiIdx = 2648.72;
+    let kosdaqIdx = 768.45;
+
+    // ====== 3. FORMATTERS ======
+    const fmtNum = (n) => n.toLocaleString('ko-KR');
+    const fmtEok = (eok) => eok >= 10000 ? (eok / 10000).toFixed(2) + '조' : fmtNum(Math.round(eok)) + '억';
+    const fmtVol = (v) => v >= 10000 ? Math.round(v / 10000).toLocaleString('ko-KR') + '만' : fmtNum(v);
+    const colorClass = (r) => r > 0 ? 'text-[#F04452]' : r < 0 ? 'text-[#3182F6]' : 'text-slate-400';
+    const badgeClass = (r) => r > 0 ? 'bg-[#F04452]/12 text-[#F04452]' : r < 0 ? 'bg-[#3182F6]/12 text-[#3182F6]' : 'bg-slate-200 dark:bg-slate-700 text-slate-500';
+
+    function renderSparkSVG(points, rate) {
+      const w = 96, h = 28, pad = 2;
+      const min = Math.min(...points), max = Math.max(...points), span = max - min || 1;
+      const coords = points.map((p, i) => {
+        const x = pad + (i / (points.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p - min) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const stroke = rate > 0 ? '#F04452' : rate < 0 ? '#3182F6' : '#94A3B8';
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="inline-block overflow-visible">
+        <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords}" />
+      </svg>`;
+    }
+
+    // ====== 4. RENDER WEEKLY INSIDE BRIEFING MODAL ======
+    function renderWeekly() {
+      document.getElementById('weeklyCalendarList').innerHTML = weeklyCalendar.map(item => `
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#1B202B] border border-slate-200/70 dark:border-[#262E3D]">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-bold text-slate-800 dark:text-slate-100">${item.flag} ${item.day}</span>
+              <span class="text-slate-400 tabular">${item.time}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${item.impact === '높음' ? 'bg-[#F04452]/15 text-[#F04452]' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}">${item.impact}</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-[#262E3D] text-slate-600 dark:text-slate-300">${item.status}</span>
+            </div>
+          </div>
+          <div class="text-sm font-bold text-slate-900 dark:text-white">${item.title}</div>
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-slate-500 dark:text-slate-400 tabular">예상 ${item.consensus} · 결과 <b class="text-slate-800 dark:text-slate-200">${item.actual}</b></span>
+            <div class="flex items-center gap-1.5">
+              ${item.codes.map(c => {
+                const st = stocks.find(x => x.code === c);
+                return st ? `<button onclick="jumpToStock('${c}')" class="px-2 py-0.5 rounded-md bg-indigo-500/12 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-semibold transition">${st.name}</button>` : '';
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('weeklyHotIssuesList').innerHTML = weeklyIssues.map(item => `
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#1B202B] border border-slate-200/70 dark:border-[#262E3D]">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">#${item.tag}</span>
+            <span class="text-xs text-slate-400">${item.time}</span>
+          </div>
+          <div class="text-sm font-bold text-slate-900 dark:text-white">${item.title}</div>
+          <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">${item.summary}</p>
+          <div class="mt-3 flex flex-wrap items-center gap-1.5">
+            ${item.codes.map(c => {
+              const st = stocks.find(x => x.code === c);
+              return st ? `<button onclick="jumpToStock('${c}')" class="text-xs px-2.5 py-1 rounded-lg bg-white dark:bg-[#141821] border border-slate-200 dark:border-[#2E3646] hover:border-[#F04452] font-semibold transition">${st.name} <span class="${colorClass(st.changeRate)}">${st.changeRate > 0 ? '+' : ''}${st.changeRate.toFixed(1)}%</span></button>` : '';
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ====== 5. RENDER TOP 25 TABLE (CLEAN & SPACIOUS) ======
+    function getFilteredSortedStocks() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      let list = stocks.filter(s => currentMarket === 'WATCHLIST' ? watchlist.has(s.code) : s.market === currentMarket);
+      if (q) list = list.filter(s => s.name.toLowerCase().includes(q) || s.code.includes(q) || s.theme.toLowerCase().includes(q));
+      list.sort((a, b) => {
+        if (currentSort === 'tradingValue') return b.tradingValue - a.tradingValue;
+        if (currentSort === 'marketCap') return b.marketCap - a.marketCap;
+        if (currentSort === 'changeUp') return b.changeRate - a.changeRate;
+        if (currentSort === 'changeDown') return a.changeRate - b.changeRate;
+        if (currentSort === 'volume') return b.volume - a.volume;
+        return 0;
+      });
+      return list.slice(0, 25);
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('stockTableBody');
+      const list = getFilteredSortedStocks();
+      document.getElementById('watchlistCount').textContent = watchlist.size;
+
+      document.querySelectorAll('.sort-chip').forEach(btn => {
+        const active = btn.dataset.sort === currentSort;
+        btn.className = active
+          ? 'sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold shrink-0 transition bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+          : 'sort-chip px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium shrink-0 transition bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#1D2330] dark:text-slate-300 dark:hover:bg-[#262E3E]';
+      });
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-16 text-center text-sm text-slate-400">표시할 종목이 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map((s, i) => {
+        const rank = i + 1;
+        const isSelected = selectedStockCode === s.code;
+        const isStarred = watchlist.has(s.code);
+        const flashCls = s.lastFlash === 'up' ? 'flash-up' : s.lastFlash === 'down' ? 'flash-down' : '';
+        const rankDeltaHTML = s.rankDelta === 99
+          ? `<span class="text-[10px] font-bold text-amber-500">NEW</span>`
+          : s.rankDelta > 0
+            ? `<span class="text-[10px] text-[#F04452]">▲${s.rankDelta}</span>`
+            : s.rankDelta < 0
+              ? `<span class="text-[10px] text-[#3182F6]">▼${Math.abs(s.rankDelta)}</span>`
+              : `<span class="text-[10px] text-slate-400">·</span>`;
+
+        return `
+          <tr onclick="openStockByCode('${s.code}')" class="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-[#1B212D] ${isSelected ? 'bg-indigo-50/70 dark:bg-indigo-500/10' : ''} ${flashCls}">
+            <td class="py-4 pl-5 pr-2 text-center">
+              <div class="font-extrabold text-sm ${rank <= 3 ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}">${rank}</div>
+              <div class="leading-none mt-0.5">${rankDeltaHTML}</div>
+            </td>
+            <td class="py-4 px-3">
+              <div class="flex items-center gap-2.5">
+                <button onclick="event.stopPropagation(); toggleWatchlist('${s.code}')" class="text-base leading-none ${isStarred ? 'text-amber-400' : 'text-slate-300 dark:text-slate-600 hover:text-amber-400'}" title="관심종목">${isStarred ? '★' : '☆'}</button>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[15px] text-slate-900 dark:text-white">${s.name}</span>
+                    <span class="hidden sm:inline text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#222836] text-slate-500 dark:text-slate-400 font-medium">${s.theme}</span>
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">
+                    ${s.code} <span class="sm:hidden">· 거래대금 ${fmtEok(s.tradingValue)}</span>
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td class="py-4 px-4 text-right font-bold text-[15px] text-slate-900 dark:text-white">
+              ${fmtNum(s.price)}<span class="text-xs font-normal text-slate-400 ml-0.5">원</span>
+            </td>
+            <td class="py-4 px-4 text-right">
+              <span class="inline-block px-2.5 py-1 rounded-lg font-bold text-xs sm:text-sm ${badgeClass(s.changeRate)}">
+                ${s.changeRate > 0 ? '+' : ''}${s.changeRate.toFixed(2)}%
+              </span>
+            </td>
+            <td class="py-4 px-4 text-right hidden sm:table-cell font-semibold text-sm text-slate-700 dark:text-slate-200">
+              ${fmtEok(s.tradingValue)}
+            </td>
+            <td class="py-4 px-4 text-right hidden xl:table-cell text-sm text-slate-500 dark:text-slate-400">
+              ${fmtEok(s.marketCap)}
+            </td>
+            <td class="py-4 px-4 text-center hidden md:table-cell">
+              ${renderSparkSVG(s.spark, s.changeRate)}
+            </td>
+            <td class="py-4 pl-2 pr-5 text-right">
+              <span class="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#202634] text-slate-600 dark:text-slate-300">
+                상세 ›
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function switchMarket(m) {
+      currentMarket = m;
+      const activeCls = 'px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-900 text-white dark:bg-white dark:text-slate-900 transition';
+      const inactiveCls = 'px-4 py-2.5 rounded-xl text-sm sm:text-base font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#1D2330] hover:bg-slate-200 dark:hover:bg-[#252D3D] transition';
+      document.getElementById('tabKospi').className = m === 'KOSPI' ? activeCls : inactiveCls;
+      document.getElementById('tabKosdaq').className = m === 'KOSDAQ' ? activeCls : inactiveCls;
+      document.getElementById('tabWatchlist').className = (m === 'WATCHLIST' ? activeCls : inactiveCls) + ' flex items-center gap-1.5';
+      renderTable();
+    }
+
+    function setSort(sortKey) { currentSort = sortKey; renderTable(); }
+
+    function toggleWatchlist(code) {
+      if (watchlist.has(code)) { watchlist.delete(code); showToast('관심종목에서 제거했습니다.'); }
+      else { watchlist.add(code); showToast('관심종목에 추가했습니다.'); }
+      renderTable();
+      if (selectedStockCode === code) updateDrawerHeaderStar();
+    }
+    function toggleCurrentWatchlist() { if (selectedStockCode) toggleWatchlist(selectedStockCode); }
+
+    // ====== 6. BRIEFING MODAL CONTROLS ======
+    function showBackdrop() {
+      const bd = document.getElementById('backdrop');
+      bd.classList.remove('opacity-0', 'pointer-events-none');
+      bd.classList.add('opacity-100');
+    }
+
+    function openBriefingModal(tab) {
+      // Close drawer if open
+      document.getElementById('detailDrawer').classList.add('translate-x-full');
+      selectedStockCode = null;
+      renderTable();
+
+      switchBriefingModalTab(tab);
+      showBackdrop();
+      const m = document.getElementById('briefingModal');
+      m.classList.remove('opacity-0', 'pointer-events-none', 'scale-95');
+      m.classList.add('opacity-100', 'scale-100');
+    }
+
+    function switchBriefingModalTab(tab) {
+      const pUs = document.getElementById('modalPanelUs');
+      const pWk = document.getElementById('modalPanelWeekly');
+      const bUs = document.getElementById('modalTabUs');
+      const bWk = document.getElementById('modalTabWeekly');
+      const act = 'px-4 py-2 rounded-lg text-sm font-bold bg-white dark:bg-[#2A3242] text-slate-900 dark:text-white shadow-sm transition';
+      const inact = 'px-4 py-2 rounded-lg text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+      if (tab === 'us') {
+        pUs.classList.remove('hidden'); pWk.classList.add('hidden');
+        bUs.className = act; bWk.className = inact;
+      } else {
+        pUs.classList.add('hidden'); pWk.classList.remove('hidden');
+        bWk.className = act; bUs.className = inact;
+      }
+    }
+
+    function jumpToStock(code) {
+      // Close briefing modal and open stock drawer directly
+      const m = document.getElementById('briefingModal');
+      m.classList.add('opacity-0', 'pointer-events-none', 'scale-95');
+      m.classList.remove('opacity-100', 'scale-100');
+      openStockByCode(code);
+    }
+
+    function closeAllOverlays() {
+      document.getElementById('detailDrawer').classList.add('translate-x-full');
+      const m = document.getElementById('briefingModal');
+      m.classList.add('opacity-0', 'pointer-events-none', 'scale-95');
+      m.classList.remove('opacity-100', 'scale-100');
+      const bd = document.getElementById('backdrop');
+      bd.classList.add('opacity-0', 'pointer-events-none');
+      bd.classList.remove('opacity-100');
+      selectedStockCode = null;
+      renderTable();
+    }
+
+    // ====== 7. STOCK DETAIL DRAWER ======
+    function openStockByCode(code) {
+      const s = stocks.find(x => x.code === code);
+      if (!s) return;
+      selectedStockCode = code;
+      populateDrawer(s);
+      switchDrawerTab('overview');
+      showBackdrop();
+      document.getElementById('detailDrawer').classList.remove('translate-x-full');
+      renderTable();
+    }
+
+    function switchDrawerTab(tab) {
+      const pOv = document.getElementById('dPanelOverview');
+      const pNw = document.getElementById('dPanelNews');
+      const bOv = document.getElementById('dTabOverview');
+      const bNw = document.getElementById('dTabNews');
+      const act = 'pb-3 font-bold border-b-2 border-slate-900 dark:border-white text-slate-900 dark:text-white transition';
+      const inact = 'pb-3 font-semibold border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+      if (tab === 'overview') {
+        pOv.classList.remove('hidden'); pNw.classList.add('hidden');
+        bOv.className = act; bNw.className = inact;
+      } else {
+        pOv.classList.add('hidden'); pNw.classList.remove('hidden');
+        bNw.className = act; bOv.className = inact;
+      }
+    }
+
+    function updateDrawerHeaderStar() {
+      const btn = document.getElementById('dWatchBtn');
+      const starred = watchlist.has(selectedStockCode);
+      btn.textContent = starred ? '★' : '☆';
+      btn.className = starred ? 'text-xl leading-none text-amber-400 transition' : 'text-xl leading-none text-slate-400 hover:text-amber-400 transition';
+    }
+
+    function populateDrawer(s) {
+      document.getElementById('dMarket').textContent = s.market;
+      document.getElementById('dCode').textContent = s.code;
+      document.getElementById('dTheme').textContent = s.theme;
+      document.getElementById('dName').textContent = s.name;
+      document.getElementById('dPrice').textContent = fmtNum(s.price) + '원';
+      const chgEl = document.getElementById('dChange');
+      chgEl.className = 'text-base font-bold ' + colorClass(s.changeRate);
+      chgEl.textContent = `${s.changeAmt >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(s.changeAmt))} (${s.changeRate > 0 ? '+' : ''}${s.changeRate.toFixed(2)}%)`;
+
+      updateDrawerHeaderStar();
+      document.getElementById('dOpen').textContent = fmtNum(s.open);
+      document.getElementById('dHigh').textContent = fmtNum(s.high);
+      document.getElementById('dLow').textContent = fmtNum(s.low);
+      document.getElementById('dVal').textContent = fmtEok(s.tradingValue);
+      document.getElementById('dCap').textContent = fmtEok(s.marketCap);
+      document.getElementById('dVol').textContent = fmtVol(s.volume);
+      document.getElementById('dPer').textContent = s.per > 0 ? s.per.toFixed(1) + '배' : 'N/A';
+      document.getElementById('dPbr').textContent = s.pbr.toFixed(2) + '배';
+      document.getElementById('d52Low').textContent = fmtNum(s.low52);
+      document.getElementById('d52High').textContent = fmtNum(s.high52);
+      const pct52 = Math.max(5, Math.min(95, ((s.price - s.low52) / (s.high52 - s.low52)) * 100));
+      document.getElementById('d52Bar').style.width = pct52.toFixed(0) + '%';
+
+      const setFlow = (id, val) => {
+        const el = document.getElementById(id);
+        el.textContent = (val > 0 ? '+' : '') + fmtNum(val) + '억';
+        el.className = 'font-bold text-base mt-1 ' + (val > 0 ? 'text-[#F04452]' : 'text-[#3182F6]');
+      };
+      setFlow('dForeign', s.foreignFlow);
+      setFlow('dInst', s.instFlow);
+      setFlow('dRetail', s.retailFlow);
+
+      document.getElementById('dIssueSummary').textContent = s.issueSummary;
+      document.getElementById('dIssueSummary2').textContent = s.issueSummary;
+      document.getElementById('dNewsList').innerHTML = s.news.map(n => `
+        <a href="#news" onclick="event.preventDefault(); showToast('실제 구현 시 원문 기사가 열립니다.')" class="block p-4 rounded-2xl bg-slate-50 dark:bg-[#1B202B] hover:bg-slate-100 dark:hover:bg-[#232A38] transition">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200/80 dark:bg-[#283142] text-slate-600 dark:text-slate-300">${n.tag}</span>
+            <span class="text-xs text-slate-400">${n.source} · ${n.time}</span>
+          </div>
+          <div class="text-sm font-semibold text-slate-900 dark:text-white leading-snug">${n.title}</div>
+        </a>
+      `).join('');
+
+      renderDrawerChart(s, currentChartRange);
+    }
+
+    function switchChartRange(range) {
+      currentChartRange = range;
+      document.querySelectorAll('.chart-range-btn').forEach(btn => {
+        const active = btn.dataset.range === range;
+        btn.className = active
+          ? 'chart-range-btn px-2.5 py-1 rounded-md font-bold bg-white dark:bg-[#2A3242] text-slate-900 dark:text-white'
+          : 'chart-range-btn px-2.5 py-1 rounded-md font-medium text-slate-500';
+      });
+      const s = stocks.find(x => x.code === selectedStockCode);
+      if (s) renderDrawerChart(s, range);
+    }
+
+    function renderDrawerChart(s, range) {
+      const container = document.getElementById('drawerChartContainer');
+      const count = range === '1D' ? 24 : range === '1M' ? 30 : 45;
+      const startPrice = range === '1D' ? s.prevClose : range === '1M' ? Math.round(s.price * 0.93) : Math.round(s.price * 0.86);
+      const pts = generateSparkline(startPrice, s.price, count);
+      const w = 460, h = 166, padX = 8, padY = 16;
+      const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1;
+      const color = s.changeRate >= 0 ? '#F04452' : '#3182F6';
+      const coords = pts.map((p, i) => [
+        padX + (i / (pts.length - 1)) * (w - padX * 2),
+        h - padY - ((p - min) / span) * (h - padY * 2)
+      ]);
+      const poly = coords.map(c => c.join(',')).join(' ');
+      const area = `${coords[0][0]},${h - padY} ${poly} ${coords[coords.length - 1][0]},${h - padY}`;
+      const last = coords[coords.length - 1];
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full">
+          <defs>
+            <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${color}" stop-opacity="0.25" />
+              <stop offset="100%" stop-color="${color}" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          <line x1="${padX}" y1="${h/2}" x2="${w-padX}" y2="${h/2}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+          <polygon points="${area}" fill="url(#chartGrad)" />
+          <polyline fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+          <circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${color}" />
+          <text x="${padX}" y="12" fill="currentColor" opacity="0.5" font-size="11">최고 ${fmtNum(max)}</text>
+          <text x="${padX}" y="${h - 2}" fill="currentColor" opacity="0.5" font-size="11">최저 ${fmtNum(min)}</text>
+        </svg>
+      `;
+    }
+
+    // ====== 8. LIVE SIMULATION ======
+    function simulateTick() {
+      stocks.forEach(s => { s.lastFlash = null; });
+      for (let i = 0; i < 8; i++) {
+        const s = stocks[Math.floor(Math.random() * stocks.length)];
+        const deltaPct = (Math.random() - 0.48) * 0.45;
+        const nextPrice = Math.max(1000, Math.round((s.price * (1 + deltaPct / 100)) / 50) * 50);
+        if (nextPrice !== s.price) {
+          s.lastFlash = nextPrice > s.price ? 'up' : 'down';
+          s.price = nextPrice;
+          s.changeAmt = s.price - s.prevClose;
+          s.changeRate = (s.changeAmt / s.prevClose) * 100;
+          s.tradingValue = Math.round(s.tradingValue + Math.random() * 45);
+          s.volume = Math.round(s.volume + Math.random() * 18000);
+          s.high = Math.max(s.high, s.price);
+          s.low = Math.min(s.low, s.price);
+          s.spark = [...s.spark.slice(1), s.price];
+        }
+      }
+      kospiIdx = +(kospiIdx + (Math.random() - 0.48) * 1.2).toFixed(2);
+      kosdaqIdx = +(kosdaqIdx + (Math.random() - 0.48) * 0.5).toFixed(2);
+      document.getElementById('idxKospi').textContent = kospiIdx.toLocaleString('ko-KR', { minimumFractionDigits: 2 });
+      document.getElementById('idxKosdaq').textContent = kosdaqIdx.toLocaleString('ko-KR', { minimumFractionDigits: 2 });
+      updateTimestamp();
+      renderTable();
+      if (selectedStockCode) {
+        const active = stocks.find(x => x.code === selectedStockCode);
+        if (active) populateDrawer(active);
+      }
+    }
+
+    function updateTimestamp() { document.getElementById('lastUpdated').textContent = new Date().toTimeString().slice(0, 8); }
+    function toggleAutoRefresh() {
+      autoRefresh = !autoRefresh;
+      document.getElementById('autoBtnIcon').textContent = autoRefresh ? '⏸' : '▶';
+      document.getElementById('liveDot').className = autoRefresh ? 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse' : 'w-2 h-2 rounded-full bg-amber-500';
+      showToast(autoRefresh ? '자동 갱신을 재개했습니다.' : '자동 갱신을 일시정지했습니다.');
+    }
+    function manualRefresh() { countdownSec = 3; simulateTick(); showToast('최신 시세로 갱신했습니다.'); }
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('themeBtn').textContent = isDark ? '☀️' : '🌙';
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2000);
+    }
+
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAllOverlays(); });
+
+    updateTimestamp();
+    renderWeekly();
+    renderTable();
+    setInterval(() => {
+      if (!autoRefresh) return;
+      countdownSec -= 1;
+      if (countdownSec <= 0) { countdownSec = 3; simulateTick(); }
+      document.getElementById('countdown').textContent = countdownSec;
+    }, 1000);
+  </script>
+</body>
+</html>

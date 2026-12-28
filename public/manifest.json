@@ -1,0 +1,16 @@
+{
+  "name": "K-Pulse 국내·미국 증시 실시간",
+  "short_name": "K-Pulse",
+  "description": "국내 코스피·코스닥 상위 25개 실시간 자동 갱신, 전날 미국 증시 현황 및 이번주 주요 이슈",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0D1015",
+  "theme_color": "#0D1015",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
