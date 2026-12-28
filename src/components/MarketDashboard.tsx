@@ -13,13 +13,14 @@ import {
 } from "lucide-react";
 import {
   DomesticStockItem,
+  InvestorBuyResponse,
   MarketType,
   SortType,
   Top25Response,
   UsMarketResponse,
   WeeklyIssuesResponse,
 } from "@/types/market";
-import BriefingModal from "./BriefingModal";
+import BriefingModal, { BriefingTab } from "./BriefingModal";
 import StockDetailDrawer from "./StockDetailDrawer";
 
 const REFRESH_SECONDS = 5;
@@ -59,9 +60,10 @@ export default function MarketDashboard() {
 
   const [usData, setUsData] = useState<UsMarketResponse | null>(null);
   const [weeklyData, setWeeklyData] = useState<WeeklyIssuesResponse | null>(null);
+  const [investorData, setInvestorData] = useState<InvestorBuyResponse | null>(null);
 
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
-  const [briefingTab, setBriefingTab] = useState<"us" | "weekly" | null>(null);
+  const [briefingTab, setBriefingTab] = useState<BriefingTab | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>(["005930", "000660", "196170"]);
 
   // Track real tick flashes and rank deltas
@@ -155,14 +157,25 @@ export default function MarketDashboard() {
 
   const fetchBriefings = useCallback(async () => {
     try {
-      const [usRes, wkRes] = await Promise.all([
+      const [usRes, wkRes, invRes] = await Promise.all([
         fetch("/api/us-market", { cache: "no-store" }),
         fetch("/api/weekly-issues", { cache: "no-store" }),
+        fetch("/api/domestic/investor-buy", { cache: "no-store" }),
       ]);
       if (usRes.ok) setUsData((await usRes.json()) as UsMarketResponse);
       if (wkRes.ok) setWeeklyData((await wkRes.json()) as WeeklyIssuesResponse);
+      if (invRes.ok) setInvestorData((await invRes.json()) as InvestorBuyResponse);
     } catch {
       // ignore transient briefing errors
+    }
+  }, []);
+
+  const fetchInvestorOnly = useCallback(async () => {
+    try {
+      const res = await fetch("/api/domestic/investor-buy", { cache: "no-store" });
+      if (res.ok) setInvestorData((await res.json()) as InvestorBuyResponse);
+    } catch {
+      // ignore
     }
   }, []);
 
@@ -172,12 +185,18 @@ export default function MarketDashboard() {
     fetchTop25(false);
   }, [fetchTop25]);
 
-  // Fetch US & Weekly briefing on mount + every 5 min
+  // Fetch US, Weekly & Investor briefings on mount + periodic refresh
   useEffect(() => {
     fetchBriefings();
-    const timer = setInterval(fetchBriefings, 300_000);
-    return () => clearInterval(timer);
-  }, [fetchBriefings]);
+    const timerBrief = setInterval(fetchBriefings, 300_000);
+    const timerInv = setInterval(() => {
+      if (document.visibilityState === "visible") fetchInvestorOnly();
+    }, 30_000);
+    return () => {
+      clearInterval(timerBrief);
+      clearInterval(timerInv);
+    };
+  }, [fetchBriefings, fetchInvestorOnly]);
 
   // Continuous real-time 5-second auto-refresh countdown
   useEffect(() => {
@@ -396,45 +415,100 @@ export default function MarketDashboard() {
 
       {/* Main Content */}
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 space-y-5">
-        {/* 2 SLIM CLICKABLE BANNERS (US Market Recap + Weekly Special Issues) */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {/* Banner 1: US Market */}
+        {/* 4 SLIM CLICKABLE BANNERS (Foreign Buy + Institution Buy + US Market + Weekly Issues) */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Banner 1: Foreign Net Buying */}
+          <button
+            onClick={() => {
+              setSelectedCode(null);
+              setBriefingTab("foreign");
+            }}
+            className="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-2.5 transition shadow-sm"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="text-base leading-none">🌍</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  외국인 순매수
+                </span>
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#F04452]/12 text-[#F04452] shrink-0">
+                  {marketForQuery === "KOSDAQ" ? "코스닥" : "코스피"}
+                </span>
+              </div>
+              {investorData ? (
+                <div className="text-xs tabular text-slate-600 dark:text-slate-300 truncate">
+                  {(investorData.foreign[marketForQuery] || [])
+                    .slice(0, 2)
+                    .map((x, i) => (
+                      <span key={x.code} className={i > 0 ? "ml-2" : ""}>
+                        <b className="text-slate-800 dark:text-slate-100">{x.name}</b>{" "}
+                        <b className="text-[#F04452]">{x.netBuyAmountText}</b>
+                      </span>
+                    ))}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-400">외국인 수급 조회 중...</div>
+              )}
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white shrink-0 transition" />
+          </button>
+
+          {/* Banner 2: Institution Net Buying */}
+          <button
+            onClick={() => {
+              setSelectedCode(null);
+              setBriefingTab("institution");
+            }}
+            className="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-2.5 transition shadow-sm"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="text-base leading-none">🏛️</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  기관 순매수
+                </span>
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 shrink-0">
+                  {marketForQuery === "KOSDAQ" ? "코스닥" : "코스피"}
+                </span>
+              </div>
+              {investorData ? (
+                <div className="text-xs tabular text-slate-600 dark:text-slate-300 truncate">
+                  {(investorData.institution[marketForQuery] || [])
+                    .slice(0, 2)
+                    .map((x, i) => (
+                      <span key={x.code} className={i > 0 ? "ml-2" : ""}>
+                        <b className="text-slate-800 dark:text-slate-100">{x.name}</b>{" "}
+                        <b className="text-[#F04452]">{x.netBuyAmountText}</b>
+                      </span>
+                    ))}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-400">기관 수급 조회 중...</div>
+              )}
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white shrink-0 transition" />
+          </button>
+
+          {/* Banner 3: US Market */}
           <button
             onClick={() => {
               setSelectedCode(null);
               setBriefingTab("us");
             }}
-            className="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-3 transition shadow-sm"
+            className="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-2.5 transition shadow-sm"
           >
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-1.5 mb-1">
                 <span className="text-base leading-none">🇺🇸</span>
-                <span className="text-sm font-bold text-slate-900 dark:text-white">
-                  전날 미국 증시 현황 · 요약
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  전날 미국 증시
                 </span>
-                {usData && (
-                  <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      usData.sentimentTone === "up"
-                        ? "bg-[#F04452]/12 text-[#F04452]"
-                        : usData.sentimentTone === "down"
-                        ? "bg-[#3182F6]/12 text-[#3182F6]"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300"
-                    }`}
-                  >
-                    {usData.sentimentLabel}
-                  </span>
-                )}
               </div>
               {usData ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular text-slate-600 dark:text-slate-300">
-                  {usData.indices.slice(0, 4).map((idx) => (
-                    <span key={idx.symbol}>
-                      {idx.name === "필라델피아 반도체"
-                        ? "SOX"
-                        : idx.name === "DOW JONES"
-                        ? "다우"
-                        : idx.name}{" "}
+                <div className="flex items-center gap-2 text-xs tabular text-slate-600 dark:text-slate-300 truncate">
+                  {usData.indices.slice(0, 2).map((idx) => (
+                    <span key={idx.symbol} className="shrink-0">
+                      {idx.name === "NASDAQ" ? "나스닥" : "S&P"}{" "}
                       <b className={rateColor(idx.changeRate)}>
                         {idx.changeRate > 0 ? "+" : ""}
                         {idx.changeRate.toFixed(2)}%
@@ -443,45 +517,34 @@ export default function MarketDashboard() {
                   ))}
                 </div>
               ) : (
-                <div className="text-xs text-slate-400">미국 증시 현황 불러오는 중...</div>
+                <div className="text-xs text-slate-400">미국 증시 조회 중...</div>
               )}
             </div>
-            <div className="shrink-0 flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition">
-              <span className="hidden sm:inline">브리핑 보기</span>
-              <ChevronRight className="w-4 h-4" />
-            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white shrink-0 transition" />
           </button>
 
-          {/* Banner 2: Weekly Issues & Schedule */}
+          {/* Banner 4: Weekly Issues & Schedule */}
           <button
             onClick={() => {
               setSelectedCode(null);
               setBriefingTab("weekly");
             }}
-            className="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-3 transition shadow-sm"
+            className="group text-left w-full rounded-2xl bg-white dark:bg-[#151A23] hover:bg-slate-50 dark:hover:bg-[#1B222E] border border-slate-200/90 dark:border-[#232A37] hover:border-slate-300 dark:hover:border-slate-600 px-4 py-3.5 flex items-center justify-between gap-2.5 transition shadow-sm"
           >
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-1.5 mb-1">
                 <span className="text-base leading-none">📅</span>
-                <span className="text-sm font-bold text-slate-900 dark:text-white">
-                  이번주 주요 이슈 &amp; 일정
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  이번주 주요 이슈
                 </span>
-                {weeklyData && (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
-                    일정 {weeklyData.scheduleEvents.length} · 이슈 {weeklyData.hotIssues.length}
-                  </span>
-                )}
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
                 {weeklyData?.hotIssues[0]?.title ||
                   weeklyData?.scheduleEvents[0]?.title ||
-                  "이번주 주요 증시 일정 및 핵심 이슈 불러오는 중..."}
+                  "주간 일정·이슈 조회 중..."}
               </p>
             </div>
-            <div className="shrink-0 flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition">
-              <span className="hidden sm:inline">전체 보기</span>
-              <ChevronRight className="w-4 h-4" />
-            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white shrink-0 transition" />
           </button>
         </section>
 
@@ -753,49 +816,63 @@ export default function MarketDashboard() {
       </main>
 
       {/* Mobile Bottom App Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#131720]/95 backdrop-blur-md border-t border-slate-200 dark:border-[#232A37] px-2 py-2 flex items-center justify-around text-xs">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#131720]/95 backdrop-blur-md border-t border-slate-200 dark:border-[#232A37] px-1 py-2 flex items-center justify-around text-[11px]">
         <button
           onClick={() => {
             setBriefingTab(null);
             setSelectedCode(null);
             setActiveView("KOSPI");
           }}
-          className={`flex flex-col items-center gap-0.5 px-3 ${
+          className={`flex flex-col items-center gap-0.5 px-2 ${
             !briefingTab && activeView !== "WATCHLIST"
               ? "text-slate-900 dark:text-white font-bold"
               : "text-slate-500 dark:text-slate-400 font-medium"
           }`}
         >
-          <span className="text-lg">📊</span>
+          <span className="text-base">📊</span>
           <span>Top 25</span>
+        </button>
+        <button
+          onClick={() => {
+            setSelectedCode(null);
+            setBriefingTab("foreign");
+          }}
+          className={`flex flex-col items-center gap-0.5 px-2 ${
+            briefingTab === "foreign" || briefingTab === "institution"
+              ? "text-slate-900 dark:text-white font-bold"
+              : "text-slate-500 dark:text-slate-400 font-medium"
+          }`}
+        >
+          <span className="text-base">🌍</span>
+          <span>외인·기관</span>
         </button>
         <button
           onClick={() => {
             setSelectedCode(null);
             setBriefingTab("us");
           }}
-          className={`flex flex-col items-center gap-0.5 px-3 ${
+          className={`flex flex-col items-center gap-0.5 px-2 ${
             briefingTab === "us"
               ? "text-slate-900 dark:text-white font-bold"
               : "text-slate-500 dark:text-slate-400 font-medium"
           }`}
         >
-          <span className="text-lg">🇺🇸</span>
-          <span>미국 증시</span>
+          <span className="text-base">🇺🇸</span>
+          <span>미국</span>
         </button>
         <button
           onClick={() => {
             setSelectedCode(null);
             setBriefingTab("weekly");
           }}
-          className={`flex flex-col items-center gap-0.5 px-3 ${
+          className={`flex flex-col items-center gap-0.5 px-2 ${
             briefingTab === "weekly"
               ? "text-slate-900 dark:text-white font-bold"
               : "text-slate-500 dark:text-slate-400 font-medium"
           }`}
         >
-          <span className="text-lg">📅</span>
-          <span>주간 이슈</span>
+          <span className="text-base">📅</span>
+          <span>이슈</span>
         </button>
         <button
           onClick={() => {
@@ -803,13 +880,13 @@ export default function MarketDashboard() {
             setSelectedCode(null);
             setActiveView("WATCHLIST");
           }}
-          className={`flex flex-col items-center gap-0.5 px-3 ${
+          className={`flex flex-col items-center gap-0.5 px-2 ${
             !briefingTab && activeView === "WATCHLIST"
               ? "text-slate-900 dark:text-white font-bold"
               : "text-slate-500 dark:text-slate-400 font-medium"
           }`}
         >
-          <span className="text-lg">★</span>
+          <span className="text-base">★</span>
           <span>관심</span>
         </button>
       </nav>
@@ -825,13 +902,14 @@ export default function MarketDashboard() {
         />
       )}
 
-      {/* US Market & Weekly Briefing Modal */}
+      {/* US Market, Weekly & Investor Net Buy Briefing Modal */}
       <BriefingModal
         openTab={briefingTab}
         onSwitchTab={(tab) => setBriefingTab(tab)}
         onClose={() => setBriefingTab(null)}
         usData={usData}
         weeklyData={weeklyData}
+        investorData={investorData}
         onJumpToStock={(code) => {
           setBriefingTab(null);
           setSelectedCode(code);

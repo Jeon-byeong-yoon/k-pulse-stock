@@ -172,3 +172,28 @@ export interface WeeklyIssuesResponse {
   scheduleEvents: WeeklyEventItem[];
   hotIssues: NewsHeadline[];
 }
+
+export interface InvestorBuyItem {
+  rank: number;
+  code: string;
+  name: string;
+  market: MarketType;
+  price: number;
+  changeAmt: number;
+  changeRate: number;
+  netBuyAmountRaw: number;
+  netBuyAmountText: string;
+  netBuyVolume: number;
+}
+
+export interface InvestorBuyResponse {
+  updatedAt: string;
+  foreign: {
+    KOSPI: InvestorBuyItem[];
+    KOSDAQ: InvestorBuyItem[];
+  };
+  institution: {
+    KOSPI: InvestorBuyItem[];
+    KOSDAQ: InvestorBuyItem[];
+  };
+}
