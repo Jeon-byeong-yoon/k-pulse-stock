@@ -112,6 +112,45 @@ async function fetchUsdKrw(): Promise<MarketIndexSummary> {
   }
 }
 
+type NaverRawStock = NonNullable<NaverStockListRes["stocks"]>[number];
+
+const EXCLUDED_NAME_PATTERN = /(\bETF\b|\bETN\b|선물|인버스|레버리지|스팩|\bSPAC\b|2X|3X)/i;
+
+function isPureEquityStock(item: NaverRawStock): boolean {
+  if (item.stockEndType !== "stock") return false;
+  const name = item.stockName || "";
+  if (!name || EXCLUDED_NAME_PATTERN.test(name)) return false;
+  return true;
+}
+
+async function fetchPureTop25Stocks(
+  market: MarketType,
+  sort: SortType
+): Promise<NaverRawStock[]> {
+  const collected: NaverRawStock[] = [];
+  const seenCodes = new Set<string>();
+  const maxPages = 4;
+
+  for (let page = 1; page <= maxPages && collected.length < 25; page++) {
+    const res = await fetchJson<NaverStockListRes>(
+      `https://m.stock.naver.com/api/stocks/${sort}/${market}?page=${page}&pageSize=100`
+    );
+    const items = res.stocks || [];
+    if (items.length === 0) break;
+
+    for (const item of items) {
+      const code = item.itemCode || "";
+      if (!code || seenCodes.has(code)) continue;
+      if (!isPureEquityStock(item)) continue;
+      seenCodes.add(code);
+      collected.push(item);
+      if (collected.length >= 25) break;
+    }
+  }
+
+  return collected;
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const marketParam = (searchParams.get("market") || "KOSPI").toUpperCase() as MarketType;
@@ -125,19 +164,12 @@ export async function GET(req: NextRequest) {
       `domestic:top25:${market}:${sort}`,
       3000,
       async () => {
-        const [listRes, kospi, kosdaq, usdkrw] = await Promise.all([
-          fetchJson<NaverStockListRes>(
-            `https://m.stock.naver.com/api/stocks/${sort}/${market}?page=1&pageSize=60`
-          ),
+        const [picked, kospi, kosdaq, usdkrw] = await Promise.all([
+          fetchPureTop25Stocks(market, sort),
           getOrSetCache("index:KOSPI", 3000, () => fetchIndexSummary("KOSPI")),
           getOrSetCache("index:KOSDAQ", 3000, () => fetchIndexSummary("KOSDAQ")),
           getOrSetCache("index:USDKRW", 10000, () => fetchUsdKrw()),
         ]);
-
-        const rawList = listRes.stocks || [];
-        // Keep pure stocks (exclude ETFs/ETNs/SPAC noise where possible), fallback if fewer than 25
-        const pureStocks = rawList.filter((item) => item.stockEndType === "stock");
-        const picked = (pureStocks.length >= 25 ? pureStocks : rawList).slice(0, 25);
 
         const stocks: DomesticStockItem[] = picked.map((item, idx) => {
           const tradingValRaw = parseNum(item.accumulatedTradingValueRaw);
