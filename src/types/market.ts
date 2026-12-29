@@ -197,3 +197,14 @@ export interface InvestorBuyResponse {
     KOSDAQ: InvestorBuyItem[];
   };
 }
+
+export interface SearchStockItem {
+  code: string;
+  name: string;
+  market: MarketType;
+  price: number;
+  changeAmt: number;
+  changeRate: number;
+  tradingValueText: string;
+  marketCapText: string;
+}

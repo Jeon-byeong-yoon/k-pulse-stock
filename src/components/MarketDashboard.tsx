@@ -10,11 +10,13 @@ import {
   Search,
   Star,
   Sun,
+  X,
 } from "lucide-react";
 import {
   DomesticStockItem,
   InvestorBuyResponse,
   MarketType,
+  SearchStockItem,
   SortType,
   Top25Response,
   UsMarketResponse,
@@ -65,6 +67,22 @@ export default function MarketDashboard() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [briefingTab, setBriefingTab] = useState<BriefingTab | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>(["005930", "000660", "196170"]);
+  const [watchlistStocks, setWatchlistStocks] = useState<DomesticStockItem[]>([]);
+  const [loadingWatchlist, setLoadingWatchlist] = useState(false);
+
+  // Full domestic stock search state
+  const [searchResults, setSearchResults] = useState<SearchStockItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 2200);
+  }, []);
 
   // Track real tick flashes and rank deltas
   const prevPriceRef = useRef<Record<string, number>>({});
@@ -85,18 +103,120 @@ export default function MarketDashboard() {
     }
   }, []);
 
-  const toggleWatchlist = useCallback((code: string) => {
-    setWatchlist((prev) => {
-      const next = prev.includes(code)
-        ? prev.filter((c) => c !== code)
-        : [...prev, code];
-      try {
-        localStorage.setItem("kpulse_watchlist", JSON.stringify(next));
-      } catch {
-        // ignore
+  const toggleWatchlist = useCallback(
+    (code: string, stockName?: string) => {
+      setWatchlist((prev) => {
+        const exists = prev.includes(code);
+        const next = exists ? prev.filter((c) => c !== code) : [code, ...prev];
+        try {
+          localStorage.setItem("kpulse_watchlist", JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        const label = stockName || cachedByCode[code]?.name || code;
+        showToast(
+          exists
+            ? `${label} 스크랩을 해제했습니다.`
+            : `${label}을(를) 관심종목에 스크랩했습니다.`
+        );
+        return next;
+      });
+    },
+    [cachedByCode, showToast]
+  );
+
+  // Fetch live quotes for ALL watchlisted stocks (even outside Top 25)
+  const fetchWatchlistQuotes = useCallback(
+    async (silent = false) => {
+      if (watchlist.length === 0) {
+        setWatchlistStocks([]);
+        return;
       }
-      return next;
-    });
+      if (!silent) setLoadingWatchlist(true);
+      try {
+        const res = await fetch(
+          `/api/domestic/quotes?codes=${encodeURIComponent(watchlist.join(","))}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as { stocks?: DomesticStockItem[] };
+        const rows = json.stocks || [];
+
+        const nextFlash: Record<string, "up" | "down"> = {};
+        for (const s of rows) {
+          const prevP = prevPriceRef.current[s.code];
+          if (prevP !== undefined && prevP !== s.price) {
+            nextFlash[s.code] = s.price > prevP ? "up" : "down";
+          }
+          prevPriceRef.current[s.code] = s.price;
+        }
+        if (Object.keys(nextFlash).length > 0) {
+          setFlashMap((prev) => ({ ...prev, ...nextFlash }));
+        }
+
+        setWatchlistStocks(rows);
+        setCachedByCode((prev) => {
+          const updated = { ...prev };
+          for (const s of rows) updated[s.code] = s;
+          return updated;
+        });
+      } catch {
+        // ignore transient quote error
+      } finally {
+        if (!silent) setLoadingWatchlist(false);
+      }
+    },
+    [watchlist]
+  );
+
+  // Keep watchlisted quotes synced whenever watchlist changes
+  useEffect(() => {
+    fetchWatchlistQuotes(false);
+  }, [fetchWatchlistQuotes]);
+
+  // Debounced full Korean stock search (KOSPI + KOSDAQ all stocks)
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/domestic/search?q=${encodeURIComponent(q)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("search failed");
+        const json = (await res.json()) as { items?: SearchStockItem[] };
+        if (!cancelled) {
+          setSearchResults(json.items || []);
+        }
+      } catch {
+        if (!cancelled) setSearchResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search]);
+
+  // Close search dropdown when clicking outside
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
   const marketForQuery: MarketType = activeView === "KOSDAQ" ? "KOSDAQ" : "KOSPI";
@@ -206,25 +326,29 @@ export default function MarketDashboard() {
       setCountdown((prev) => {
         if (prev <= 1) {
           fetchTop25(true);
+          if (activeView === "WATCHLIST") {
+            fetchWatchlistQuotes(true);
+          }
           return REFRESH_SECONDS;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [autoRefresh, fetchTop25]);
+  }, [autoRefresh, fetchTop25, fetchWatchlistQuotes, activeView]);
 
   // Immediately refresh when user returns to the browser tab
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible" && autoRefresh) {
         fetchTop25(true);
+        if (activeView === "WATCHLIST") fetchWatchlistQuotes(true);
         setCountdown(REFRESH_SECONDS);
       }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [autoRefresh, fetchTop25]);
+  }, [autoRefresh, fetchTop25, fetchWatchlistQuotes, activeView]);
 
   // Close overlays on Escape
   useEffect(() => {
@@ -232,6 +356,7 @@ export default function MarketDashboard() {
       if (e.key === "Escape") {
         setSelectedCode(null);
         setBriefingTab(null);
+        setSearchOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -248,9 +373,16 @@ export default function MarketDashboard() {
     const q = search.trim().toLowerCase();
     let list: DomesticStockItem[] = [];
     if (activeView === "WATCHLIST") {
-      list = watchlist
-        .map((c) => cachedByCode[c])
-        .filter((s): s is DomesticStockItem => Boolean(s));
+      if (watchlistStocks.length > 0) {
+        const byCode = new Map(watchlistStocks.map((s) => [s.code, s]));
+        list = watchlist
+          .map((c) => byCode.get(c) || cachedByCode[c])
+          .filter((s): s is DomesticStockItem => Boolean(s));
+      } else {
+        list = watchlist
+          .map((c) => cachedByCode[c])
+          .filter((s): s is DomesticStockItem => Boolean(s));
+      }
     } else {
       list = topData?.stocks || [];
     }
@@ -258,7 +390,7 @@ export default function MarketDashboard() {
     return list.filter(
       (s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)
     );
-  }, [activeView, watchlist, cachedByCode, topData, search]);
+  }, [activeView, watchlist, watchlistStocks, cachedByCode, topData, search]);
 
   const isMarketOpen = topData?.marketStatus === "OPEN";
   const lastUpdatedText = topData?.updatedAt
@@ -364,6 +496,7 @@ export default function MarketDashboard() {
                 onClick={() => {
                   setCountdown(REFRESH_SECONDS);
                   fetchTop25(true);
+                  fetchWatchlistQuotes(true);
                   fetchBriefings();
                 }}
                 className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#161B24] dark:hover:bg-[#1F2633] transition"
@@ -549,7 +682,7 @@ export default function MarketDashboard() {
         </section>
 
         {/* MAIN FOCUS: DOMESTIC KOSPI / KOSDAQ TOP 25 BOARD */}
-        <section className="bg-white dark:bg-[#151A23] rounded-2xl border border-slate-200/90 dark:border-[#232A37] shadow-sm overflow-hidden">
+        <section className="bg-white dark:bg-[#151A23] rounded-2xl border border-slate-200/90 dark:border-[#232A37] shadow-sm overflow-visible">
           {/* Controls Header */}
           <div className="p-4 sm:p-6 border-b border-slate-200/80 dark:border-[#232A37] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -591,21 +724,132 @@ export default function MarketDashboard() {
                 </button>
               </div>
 
-              {/* Search Input */}
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              {/* Full Domestic Stock Search + Instant Scrap Dropdown */}
+              <div ref={searchBoxRef} className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="종목명, 종목코드 검색..."
-                  className="w-full pl-9 pr-3.5 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-[#0E1218] border border-transparent focus:border-slate-400 dark:focus:border-slate-500 outline-none transition"
+                  onFocus={() => setSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setSearchOpen(true);
+                  }}
+                  placeholder="전체 국내주식 검색 · 스크랩..."
+                  className="w-full pl-9 pr-9 py-2.5 rounded-xl text-sm bg-slate-100 dark:bg-[#0E1218] border border-transparent focus:border-slate-400 dark:focus:border-slate-500 outline-none transition"
                 />
+                {search && (
+                  <button
+                    onClick={() => {
+                      setSearch("");
+                      setSearchResults([]);
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    aria-label="검색어 지우기"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {/* Search Results Popover */}
+                {searchOpen && search.trim().length > 0 && (
+                  <div className="absolute right-0 left-0 sm:left-auto sm:w-[420px] mt-2 z-40 rounded-2xl bg-white dark:bg-[#161B25] border border-slate-200 dark:border-[#2A3242] shadow-2xl overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-100 dark:border-[#232A37] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold">국내 전체 주식 검색 결과</span>
+                      <span>★ 버튼으로 바로 관심종목 스크랩</span>
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-[#202634]">
+                      {searching ? (
+                        <div className="py-8 text-center text-xs text-slate-400">
+                          전체 국내주식에서 검색 중...
+                        </div>
+                      ) : searchResults.length === 0 ? (
+                        <div className="py-8 text-center text-xs text-slate-400">
+                          &ldquo;{search}&rdquo;에 해당하는 국내 주식이 없습니다.
+                        </div>
+                      ) : (
+                        searchResults.map((item) => {
+                          const isStarred = watchlist.includes(item.code);
+                          return (
+                            <div
+                              key={item.code}
+                              onClick={() => {
+                                setBriefingTab(null);
+                                setSelectedCode(item.code);
+                                setSearchOpen(false);
+                              }}
+                              className="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1E2431] transition-colors"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      item.market === "KOSDAQ"
+                                        ? "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400"
+                                        : "bg-slate-200/80 dark:bg-[#262E3D] text-slate-600 dark:text-slate-300"
+                                    }`}
+                                  >
+                                    {item.market === "KOSDAQ" ? "코스닥" : "코스피"}
+                                  </span>
+                                  <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                    {item.name}
+                                  </span>
+                                  <span className="text-[11px] text-slate-400 tabular">
+                                    {item.code}
+                                  </span>
+                                </div>
+                                {item.price > 0 && (
+                                  <div className="mt-1 flex items-center gap-2 text-xs tabular">
+                                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                                      {item.price.toLocaleString("ko-KR")}원
+                                    </span>
+                                    <span className={`font-bold ${rateColor(item.changeRate)}`}>
+                                      {item.changeRate > 0 ? "+" : ""}
+                                      {item.changeRate.toFixed(2)}%
+                                    </span>
+                                    <span className="text-slate-400">
+                                      · 거래대금 {item.tradingValueText}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleWatchlist(item.code, item.name);
+                                }}
+                                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                                  isStarred
+                                    ? "bg-amber-400/18 text-amber-500 dark:text-amber-400 border border-amber-400/35"
+                                    : "bg-slate-100 dark:bg-[#222836] text-slate-600 dark:text-slate-300 hover:bg-amber-400/15 hover:text-amber-500"
+                                }`}
+                              >
+                                <Star
+                                  className="w-3.5 h-3.5"
+                                  fill={isStarred ? "currentColor" : "none"}
+                                />
+                                <span>{isStarred ? "스크랩됨" : "스크랩"}</span>
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Sort Chips */}
-            {activeView !== "WATCHLIST" && (
+            {/* Watchlist Info Banner OR Sort Chips */}
+            {activeView === "WATCHLIST" ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  스크랩한 관심종목 <b className="text-slate-900 dark:text-white">{watchlist.length}개</b> · Top 25 외 종목도 실시간 자동 갱신됩니다
+                </span>
+                <span>위 검색창에서 모든 코스피·코스닥 종목을 검색해 스크랩할 수 있습니다</span>
+              </div>
+            ) : (
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                   {SORT_OPTIONS.map((opt) => (
@@ -645,7 +889,8 @@ export default function MarketDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#1F2532] tabular">
-                {loadingTop && !topData ? (
+                {(loadingTop && !topData) ||
+                (activeView === "WATCHLIST" && loadingWatchlist && displayedStocks.length === 0) ? (
                   Array.from({ length: 10 }).map((_, idx) => (
                     <tr key={idx} className="animate-pulse">
                       <td className="py-4 pl-5 pr-2 text-center">
@@ -688,8 +933,8 @@ export default function MarketDashboard() {
                   <tr>
                     <td colSpan={8} className="py-16 text-center text-sm text-slate-400">
                       {activeView === "WATCHLIST"
-                        ? "등록된 관심종목이 아직 로드되지 않았거나 없습니다. 코스피/코스닥 탭에서 별표(★)를 눌러 추가해 보세요."
-                        : "검색 결과가 없습니다."}
+                        ? "스크랩한 관심종목이 없습니다. 위 검색창에서 원하는 국내 주식을 검색해 ★ 스크랩해 보세요."
+                        : "현재 목록에 일치하는 종목이 없습니다. 상단 검색 드롭다운에서 전체 국내 주식을 확인해 보세요."}
                     </td>
                   </tr>
                 ) : (
@@ -737,7 +982,7 @@ export default function MarketDashboard() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                toggleWatchlist(s.code);
+                                toggleWatchlist(s.code, s.name);
                               }}
                               className={`transition ${
                                 isStarred
@@ -752,8 +997,15 @@ export default function MarketDashboard() {
                               />
                             </button>
                             <div className="min-w-0">
-                              <div className="font-bold text-[15px] text-slate-900 dark:text-white truncate">
-                                {s.name}
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-[15px] text-slate-900 dark:text-white truncate">
+                                  {s.name}
+                                </span>
+                                {activeView === "WATCHLIST" && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#222836] text-slate-500 dark:text-slate-400 shrink-0">
+                                    {s.market === "KOSDAQ" ? "코스닥" : "코스피"}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-xs text-slate-400 mt-0.5">
                                 {s.code}{" "}
@@ -920,9 +1172,16 @@ export default function MarketDashboard() {
       <StockDetailDrawer
         code={selectedCode}
         isWatchlisted={selectedCode ? watchlist.includes(selectedCode) : false}
-        onToggleWatchlist={toggleWatchlist}
+        onToggleWatchlist={(c) => toggleWatchlist(c)}
         onClose={() => setSelectedCode(null)}
       />
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-lg">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }
